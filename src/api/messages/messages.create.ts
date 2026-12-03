@@ -51,7 +51,7 @@ export async function create(
   if (!input.id) {
     throw errors.missingParameter("dialogueId");
   }
-  validateStringField(input.id, "dialogueId", 5);
+  validateStringField(input.id, "dialogueId", 1);
 
   // Validate every message before sending: a batch with one malformed image
   // part fails here instead of after uploading the whole payload. dialogueId
