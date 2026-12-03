@@ -28,14 +28,14 @@ const SUPPORTED_IMAGE_MEDIA_TYPES: string[] = [
 const BASE64_SHAPE = /^[A-Za-z0-9+/]+={0,2}$/;
 
 /**
- * Is this a base64 payload the SDK will let through?
+ * Is this a data URI payload the SDK will let through?
  *
  * Whitespace is tolerated: line-wrapped base64 is common in copied payloads,
  * and base64 read from a file usually ends with a newline. It is stripped in a
  * single pass before the shape is checked, rather than folded into the
  * character class, so that a long run of whitespace in a mangled payload cannot
  * make matching cost grow with the square of its length and stall the calling
- * thread. `source.data` can carry up to 25 MB, so that cost is worth avoiding.
+ * thread. A data URI can carry up to 25 MB, so that cost is worth avoiding.
  *
  * Stripping first is also what rejects whitespace ALONE: "   " has nothing to
  * decode, and the non-empty check at the call site cannot catch it because the
@@ -47,6 +47,14 @@ const BASE64_SHAPE = /^[A-Za-z0-9+/]+={0,2}$/;
 function isAcceptableBase64(value: string): boolean {
   const withoutWhitespace = value.replace(/\s+/g, "");
   return withoutWhitespace.length > 0 && BASE64_SHAPE.test(withoutWhitespace);
+}
+
+/**
+ * `source.data` is stored out of band and can only be restored in canonical
+ * form, so the API refuses line breaks, spaces and missing padding there.
+ */
+function isCanonicalBase64(value: string): boolean {
+  return value.length % 4 === 0 && BASE64_SHAPE.test(value);
 }
 
 /**
@@ -100,6 +108,9 @@ const DATA_URI_PREFIX = /^data:/i;
  *   and rejected by the API. `source.data` must hold raw base64. Checked
  *   whenever that field holds a string, regardless of `source.type`, because
  *   that is when the API checks it too.
+ * - Line breaks, spaces or missing padding in `source.data` when `source.type`
+ *   is base64: rejected here, and rejected by the API when the bytes are an
+ *   image, because only the canonical form can be restored on read.
  * - The data URI shape in `image_url.url` (the OpenAI shape): parsed the same
  *   way the API parses it, so the two agree on what is a base64 data URI and
  *   on what is not. A data URI with no `;base64` parameter is not a malformed
@@ -242,10 +253,10 @@ function validateImagePart(part: Record<string, any>, index: number): void {
         `item ${index}: image source.data must be a non-empty base64 string`
       );
     }
-    if (!isAcceptableBase64(source.data)) {
+    if (!isCanonicalBase64(source.data)) {
       throw errors.invalidParameter(
         "content",
-        `item ${index}: image source.data is not valid base64`
+        `item ${index}: image source.data is not valid base64: remove line breaks and spaces, and keep the = padding`
       );
     }
     if (
