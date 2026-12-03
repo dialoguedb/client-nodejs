@@ -481,41 +481,37 @@ describe("validateCreateMessageInput", () => {
       ).toThrow("not a well-formed base64 data URI");
     });
 
-    it("accepts a payload with a trailing newline after the padding", () => {
-      // Base64 read from a file usually ends with a newline, so trailing
-      // whitespace after the padding is accepted.
+    it.each([
+      ["a trailing newline", "iVBORw0KGgoAAAANSUhEUg==\n"],
+      ["line wrapping", "iVBORw0KGgoA\nAAANSUhEUgAA\nAAEAAAAB"],
+      ["missing padding", "iVBORw0KGgoAAAANSUhEUg"],
+    ])("rejects source.data with %s", (_description, data) => {
       expect(() =>
         validateCreateMessageInput({
           ...validInput,
           content: [
             {
               type: "image",
-              source: {
-                type: "base64",
-                media_type: "image/png",
-                data: "iVBORw0KGgoAAAANSUhEUg==\n",
-              },
+              source: { type: "base64", media_type: "image/png", data },
             },
           ],
-        } as any)
-      ).not.toThrow();
+        })
+      ).toThrow("is not valid base64");
     });
 
-    it("still accepts line-wrapped base64", () => {
+    it("still accepts a line-wrapped data URI, which the API decodes", () => {
       expect(() =>
         validateCreateMessageInput({
           ...validInput,
           content: [
             {
-              type: "image",
-              source: {
-                type: "base64",
-                media_type: "image/png",
-                data: "iVBORw0KGgoA\nAAANSUhEUgAA\nAAEAAAAB",
+              type: "image_url",
+              image_url: {
+                url: "data:image/png;base64,iVBORw0KGgoA\nAAANSUhEUgAA\n",
               },
             },
           ],
-        } as any)
+        })
       ).not.toThrow();
     });
 
@@ -790,7 +786,7 @@ describe("aggregate inline image size", () => {
   const base = { dialogueId: "dialogue-123", role: "user" as const };
   /** Base64 of roughly `mib` mebibytes of decoded bytes. */
   const payload = (mib: number) =>
-    "A".repeat(Math.ceil(((mib * 1024 * 1024) / 3) * 4));
+    "A".repeat(Math.ceil((mib * 1024 * 1024) / 3) * 4);
 
   const anthropic = (data: string) => ({
     type: "image",
