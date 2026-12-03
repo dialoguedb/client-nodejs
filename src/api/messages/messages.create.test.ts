@@ -444,12 +444,27 @@ describe("messages.create", () => {
 
     await expect(
       create(
-        { id: "abc", messages: [{ role: "user", content: "hi" }] },
+        // @ts-expect-error a non-string id, as an untyped caller could send
+        { id: 42, messages: [{ role: "user", content: "hi" }] },
         settings
       )
     ).rejects.toThrow(/^(?!.*messages\[0\]).*dialogueId/s);
 
     expect(apiRequestMock).not.toHaveBeenCalled();
+  });
+
+  it("accepts a short dialogue id, as the single-message route does", async () => {
+    const settings = new SettingsContainer();
+    settings.set("apiKey", "key");
+    settings.set("endpoint", "https://api.example.com");
+    apiRequestMock.mockResolvedValueOnce([]);
+
+    await create(
+      { id: "abc", messages: [{ role: "user", content: "hi" }] },
+      settings
+    );
+
+    expect(apiRequestMock).toHaveBeenCalledTimes(1);
   });
 
   it("accepts a batch containing a valid image part", async () => {
